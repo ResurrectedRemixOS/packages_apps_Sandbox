@@ -747,15 +747,17 @@ private fun SandboxOptionsDropdown(
     val accentColor = MaterialTheme.colorScheme.secondary
     var expanded by rememberSaveable { mutableStateOf(app.isSandboxed) }
 
+    val initialGids = remember(app.packageName, app.userId) {
+        sandboxManager?.getRestrictedGids(app.packageName, app.userId)
+    }
+
     var restrictInternet by remember(app.packageName, app.userId) {
-        val gids = sandboxManager?.getRestrictedGids(app.packageName, app.userId)
-        mutableStateOf(gids != null && gids.contains(AxSandboxManager.GID_INET))
+        mutableStateOf(initialGids != null && initialGids.contains(AxSandboxManager.GID_INET))
     }
 
     var restrictStorage by remember(app.packageName, app.userId) {
-        val gids = sandboxManager?.getRestrictedGids(app.packageName, app.userId)
         val storageGids = AxSandboxManager.STORAGE_GIDS
-        mutableStateOf(gids != null && storageGids.any { gids.contains(it) })
+        mutableStateOf(initialGids != null && storageGids.any { initialGids.contains(it) })
     }
 
     var dataIsolation by remember(app.packageName, app.userId) {
@@ -2083,7 +2085,7 @@ private fun launchApp(context: Context, packageName: String, userId: Int = 0) {
 }
 
 private object AppIconCache {
-    private val cache = LruCache<String, Painter>(1024)
+    private val cache = LruCache<String, Painter>(192)
 
     fun get(key: String): Painter? = cache.get(key)
     fun put(key: String, painter: Painter) {
@@ -2107,8 +2109,11 @@ private object AppIconCache {
             icon
         }
 
-        val bitmapWidth = if (shadowedDrawable.intrinsicWidth > 0) shadowedDrawable.intrinsicWidth else targetPx * 2
-        val bitmapHeight = if (shadowedDrawable.intrinsicHeight > 0) shadowedDrawable.intrinsicHeight else targetPx * 2
+        val maxDim = targetPx.coerceAtLeast(1)
+        val intrinsicW = shadowedDrawable.intrinsicWidth
+        val intrinsicH = shadowedDrawable.intrinsicHeight
+        val bitmapWidth = if (intrinsicW > 0) minOf(intrinsicW, maxDim) else maxDim
+        val bitmapHeight = if (intrinsicH > 0) minOf(intrinsicH, maxDim) else maxDim
         val bitmap = shadowedDrawable.toBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888)
         val painter = BitmapPainter(bitmap.asImageBitmap(), filterQuality = FilterQuality.High)
         cache.put(key, painter)
